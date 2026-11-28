@@ -37,6 +37,8 @@ main()
     char *v1ddata[DIM1] = {"strings","of","variable","length"};
     int i;
 
+    setvbuf(stdout, NULL, _IONBF, 0);
+
     printf("\n*** Creating file for checking fix to bugs in accessing strings from HDF5 non-netcdf-4 file.\n");
     {
 	hid_t fileid, scalar_spaceid, vstypeid, fstypeid, vsattid, fsattid, vsdsetid, fsdsetid;
