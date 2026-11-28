@@ -1903,6 +1903,7 @@ NC4_get_vars(int ncid, int varid, const size_t *startp, const size_t *countp,
     int fixedlengthstring = 0;
     hsize_t fstring_len = 0;
     size_t fstring_count = 1;
+    size_t fstring_read_count = 0;
 
     /* Find info for this file, group, and var. */
     if ((retval = nc4_hdf5_find_grp_h5_var(ncid, varid, &h5, &grp, &var)))
@@ -2200,7 +2201,11 @@ NC4_get_vars(int ncid, int varid, const size_t *startp, const size_t *countp,
 	size_t k;
 	char** strvec = (char**)data;
 	char* p;
-	for(k=0;k < fstring_count;k++) {
+
+	/* count has been reduced to the portion HDF5 actually read. */
+	for(fstring_read_count = 1, k = 0; k < var->ndims; k++)
+	    fstring_read_count *= count[k];
+	for(k=0;k < fstring_read_count;k++) {
 	    char* eol;
 	    if((p = (char*)malloc(1+fstring_len))==NULL) BAIL(NC_ENOMEM);
 	    memcpy(p,((char*)bufr)+(k*fstring_len),fstring_len);
@@ -2217,14 +2222,20 @@ NC4_get_vars(int ncid, int varid, const size_t *startp, const size_t *countp,
        just read, if any. */
     if (!scalar && provide_fill)
     {
+        char **string_filldata;
         void *filldata;
+        size_t real_data_count = 0;
         size_t real_data_size = 0;
         size_t fill_len;
 
         /* Skip past the real data we've already read. */
-        if (!no_read)
-            for (real_data_size = file_type_size, d2 = 0; d2 < var->ndims; d2++)
+        if (!no_read) {
+            real_data_count = 1;
+            for (real_data_size = file_type_size, d2 = 0; d2 < var->ndims; d2++) {
                 real_data_size *= count[d2];
+                real_data_count *= count[d2];
+            }
+        }
 
         /* Get the fill value from the HDF5 variable. Memory will be
          * allocated. */
@@ -2235,18 +2246,30 @@ NC4_get_vars(int ncid, int varid, const size_t *startp, const size_t *countp,
         for (fill_len = 1, d2 = 0; d2 < var->ndims; d2++)
             fill_len *= (fill_value_size[d2] ? fill_value_size[d2] : 1);
 
-        /* Copy the fill value into the rest of the data buffer. */
-        filldata = (char *)bufr + real_data_size;
-        for (i = 0; i < fill_len; i++)
-        {
-
-	    {
-		/* Copy one instance of the fill_value */
-		if((retval = NC_copy_data(h5->controller,var->type_info->hdr.id,fillvalue,1,filldata)))
-		    BAIL(retval);
-	    }
-            filldata = (char *)filldata + file_type_size;
-	}        
+        /* Fixed-length HDF5 strings have already been converted from the
+         * temporary byte buffer into the caller's char* array. Fill the
+         * remaining string slots in that representation. */
+        if (fixedlengthstring) {
+            string_filldata = (char **)data + real_data_count;
+            for (i = 0; i < fill_len; i++) {
+                if ((retval = NC_copy_data(h5->controller, var->type_info->hdr.id,
+                                           fillvalue, 1, string_filldata)))
+                    BAIL(retval);
+                string_filldata++;
+            }
+        }
+        else {
+            /* Copy the fill value into the rest of the data buffer. */
+            filldata = (char *)bufr + real_data_size;
+            for (i = 0; i < fill_len; i++)
+            {
+                /* Copy one instance of the fill_value */
+                if((retval = NC_copy_data(h5->controller,var->type_info->hdr.id,
+                                           fillvalue,1,filldata)))
+                    BAIL(retval);
+                filldata = (char *)filldata + file_type_size;
+            }
+	}
     }
 
     /* Convert data type if needed. */
