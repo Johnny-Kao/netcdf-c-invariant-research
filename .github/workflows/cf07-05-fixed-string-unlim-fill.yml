@@ -21,4 +21,4 @@ jobs:
       - name: Build the focused native regression
         run: cmake --build build --target nc_test4_tst_h_strbug --parallel 2
       - name: Run the focused native regression with unbuffered test output
-        run: stdbuf -o0 ./build/nc_test4/tst_h_strbug
+        run: stdbuf -o0 ./build/bin/tst_h_strbug
