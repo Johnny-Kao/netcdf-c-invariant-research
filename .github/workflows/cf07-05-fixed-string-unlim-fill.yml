@@ -20,5 +20,5 @@ jobs:
         run: cmake -S . -B build -DNETCDF_ENABLE_TESTS=ON -DENABLE_NETCDF_4=ON
       - name: Build the focused native regression
         run: cmake --build build --target nc_test4_tst_h_strbug --parallel 2
-      - name: Run the focused native regression
-        run: ctest --test-dir build --output-on-failure -R '^nc_test4_tst_h_strbug$'
+      - name: Run the focused native regression with unbuffered test output
+        run: stdbuf -o0 ./build/nc_test4/tst_h_strbug
