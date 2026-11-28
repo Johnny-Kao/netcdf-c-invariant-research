@@ -1,0 +1,24 @@
+name: CF07-05 fixed-string unlimited-fill T0
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/cf07-05-fixed-string-unlim-fill
+
+permissions:
+  contents: read
+
+jobs:
+  native-regression-probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install HDF5 development headers
+        run: sudo apt-get update && sudo apt-get install -y libhdf5-dev
+      - name: Configure netCDF-C test build
+        run: cmake -S . -B build -DNETCDF_ENABLE_TESTS=ON -DENABLE_NETCDF_4=ON
+      - name: Build the focused native regression
+        run: cmake --build build --target nc_test4_tst_h_strbug --parallel 2
+      - name: Run the focused native regression
+        run: ctest --test-dir build --output-on-failure -R '^nc_test4_tst_h_strbug$'
