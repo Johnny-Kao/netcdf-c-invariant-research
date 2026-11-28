@@ -18,7 +18,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libhdf5-dev
       - name: Configure netCDF-C test build
         run: cmake -S . -B build -DNETCDF_ENABLE_TESTS=ON -DENABLE_NETCDF_4=ON
-      - name: Build the focused native regression
-        run: cmake --build build --target nc_test4_tst_h_strbug --parallel 2
-      - name: Run the focused native regression
-        run: ctest --test-dir build --verbose -R '^nc_test4_tst_h_strbug$'
+      - name: Build the configured native test tree
+        run: cmake --build build --parallel 2
+      - name: Run the netCDF-4 native regression group
+        run: ctest --test-dir build --output-on-failure -R '^nc_test4_'
