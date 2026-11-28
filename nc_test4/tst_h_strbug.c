@@ -14,6 +14,7 @@
 #include <nc_tests.h>
 #include <err_macros.h>
 #include <hdf5.h>
+#include <hdf5_hl.h>
 #include <stddef.h>
 
 #define FILE_NAME "tst_h_strbug.h5"
@@ -22,6 +23,8 @@
 #define VS_VAR_NAME "vsvar"
 #define FS_VAR_NAME "fsvar"
 #define V1D_VAR_NAME "v1dvar"
+#define UNLIM_SCALE_NAME "unlim_scale"
+#define FIXED_UNLIM_VAR_NAME "fixed_unlim_var"
 #define FSTR_LEN 20
 #define DIM1      4
 #define RANK      1
@@ -87,6 +90,40 @@ main()
 	if (H5Dclose(fsdsetid) < 0) ERR;
 	if (H5Dclose(v1ddsetid) < 0) ERR;
 	if (H5Fclose(fileid) < 0) ERR;
+    }
+
+    printf("*** Creating an external fixed-length string variable on a shorter unlimited dimension...\n");
+    {
+        hid_t fileid, scale_spaceid, var_spaceid, fstypeid, scaleid, varid, dcplid;
+        hsize_t scale_dims[1] = {2}, var_dims[1] = {1}, max_dims[1] = {H5S_UNLIMITED};
+        hsize_t chunk_dims[1] = {1};
+        int scale_data[2] = {0, 1};
+        char fixed_data[FSTR_LEN] = "stored";
+
+        if ((fileid = H5Fopen(FILE_NAME, H5F_ACC_RDWR, H5P_DEFAULT)) < 0) ERR;
+        if ((scale_spaceid = H5Screate_simple(RANK, scale_dims, max_dims)) < 0) ERR;
+        if ((var_spaceid = H5Screate_simple(RANK, var_dims, max_dims)) < 0) ERR;
+        if ((dcplid = H5Pcreate(H5P_DATASET_CREATE)) < 0) ERR;
+        if (H5Pset_chunk(dcplid, RANK, chunk_dims) < 0) ERR;
+        if ((scaleid = H5Dcreate1(fileid, UNLIM_SCALE_NAME, H5T_NATIVE_INT,
+                                  scale_spaceid, dcplid)) < 0) ERR;
+        if (H5DSset_scale(scaleid, UNLIM_SCALE_NAME) < 0) ERR;
+        if (H5Dwrite(scaleid, H5T_NATIVE_INT, H5S_ALL, H5S_ALL, H5P_DEFAULT,
+                     scale_data) < 0) ERR;
+        if ((fstypeid = H5Tcopy(H5T_C_S1)) < 0) ERR;
+        if (H5Tset_size(fstypeid, FSTR_LEN) < 0) ERR;
+        if ((varid = H5Dcreate1(fileid, FIXED_UNLIM_VAR_NAME, fstypeid,
+                                var_spaceid, dcplid)) < 0) ERR;
+        if (H5DSattach_scale(varid, scaleid, 0) < 0) ERR;
+        if (H5Dwrite(varid, fstypeid, H5S_ALL, H5S_ALL, H5P_DEFAULT,
+                     fixed_data) < 0) ERR;
+        if (H5Dclose(varid) < 0) ERR;
+        if (H5Dclose(scaleid) < 0) ERR;
+        if (H5Tclose(fstypeid) < 0) ERR;
+        if (H5Pclose(dcplid) < 0) ERR;
+        if (H5Sclose(var_spaceid) < 0) ERR;
+        if (H5Sclose(scale_spaceid) < 0) ERR;
+        if (H5Fclose(fileid) < 0) ERR;
     }
 
     printf("*** Checking reading variable-length HDF5 string var through netCDF-4 API...");
@@ -186,6 +223,25 @@ main()
 	free(data_in);
 	free(dimids);
     	if (nc_close(ncid)) ERR;
+    }
+    SUMMARIZE_ERR;
+
+    printf("*** Checking fixed-length HDF5 strings across a shorter unlimited extent... ");
+    {
+        int ncid, varid, dimid;
+        size_t start[1] = {0}, count[1] = {2}, dimlen;
+        char *data_in[2] = {NULL, NULL};
+
+        if (nc_open(FILE_NAME, NC_NOWRITE, &ncid)) ERR;
+        if (nc_inq_varid(ncid, FIXED_UNLIM_VAR_NAME, &varid)) ERR;
+        if (nc_inq_dimid(ncid, UNLIM_SCALE_NAME, &dimid)) ERR;
+        if (nc_inq_dimlen(ncid, dimid, &dimlen)) ERR;
+        if (dimlen != 2) ERR;
+        if (nc_get_vara_string(ncid, varid, start, count, data_in)) ERR;
+        if (!data_in[0] || strcmp(data_in[0], "stored")) ERR;
+        if (!data_in[1] || strcmp(data_in[1], "")) ERR;
+        if (nc_free_string(2, data_in)) ERR;
+        if (nc_close(ncid)) ERR;
     }
     SUMMARIZE_ERR;
     FINAL_RESULTS;
